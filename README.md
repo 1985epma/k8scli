@@ -118,10 +118,12 @@ make package
 make docker
 ```
 
-Cluster commands such as `pods`, `pods-all`, `logs`, `set`, `scale`, and `cluster`
-require a valid kubeconfig. Local commands such as `help`, `contexts`, `use` and `version`
-work directly with the kubeconfig file. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-contribution workflow and [docs/adr](docs/adr) for design decisions.
+Cluster commands such as `pods`, `pods-all`, `top`, `events`, `logs`, `set`, `scale`,
+`restart` and `cluster` require a valid kubeconfig and reach the cluster. Local
+commands such as `help`, `contexts`, `use` and `version` work directly with the
+kubeconfig file. `pick` is both: `pick context` reads the kubeconfig, while
+`pick pod|deployment|namespace` queries the cluster. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the contribution workflow and [docs/adr](docs/adr) for design decisions.
 
 ## Commands
 
@@ -137,13 +139,14 @@ Cluster commands:
 
 - `pods` - List pods in the selected namespace (`-l`, `--sort-by`, `-w`; `-o wide|json|yaml|name`)
 - `pods-all` - List pods across all namespaces (`-l`, `-o ...`)
-- `top` / `top nodes` - Show pod or node CPU/memory usage from the Metrics API (`-o json|yaml`)
-- `events` - List recent events in the namespace (`-o json|yaml`)
+- `top` / `top nodes` - Show pod or node CPU/memory usage from the Metrics API (`-A`, `-o json|yaml`)
+- `events` - List recent events in the namespace or across all namespaces (`-A`, `-o json|yaml`)
 - `logs <pod> [container]` - Read pod logs (`-c`, `--since`, `--timestamps`)
 - `set <deployment> <replicas>` - Quick scale to `0`, `2`, `4`, `6`, or `8` (same flags as `scale`)
 - `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
-- `restart <deployment>` - Roll out a restart, like `kubectl rollout restart` (`--dry-run`, `--yes`)
+- `restart [<deployment> | pod <name>]` - Restart a deployment (rollout), a pod (recreate), many via `-l`/`--all`, or cluster-wide with `-A`; no target opens an interactive picker (`--dry-run`, `--yes`)
 - `cluster` - Show cluster version, nodes, and namespaces
+- `pick <pod|deployment|namespace|context>` - Interactively pick a name (fuzzy with fzf, else a menu) and print it to stdout
 
 ## Shell completion
 
@@ -170,9 +173,15 @@ k8scli completion zsh > ~/.zsh/completion/_k8scli
 If you use the local installer script, it also installs the generated completion file.
 
 Completion is also dynamic: it completes context names (`use`, `--context`),
-deployment names (`scale`, `set`, `restart`) and pod/container names (`logs`) by
-querying the cluster, with a short timeout so an unreachable cluster never hangs
-the shell.
+namespace names (`-n/--namespace`), deployment names (`scale`, `set`, `restart`)
+and pod/container names (`logs`) by querying the cluster, with a short timeout so
+an unreachable cluster never hangs the shell. Fixed-value flags also complete:
+`-o/--output` and `--sort-by`.
+
+For an interactive pick when you don't remember a name, use `k8scli pick
+<pod|deployment|namespace|context>`: it shows a fuzzy finder (fzf, if installed)
+or a numbered menu, and prints the chosen name to stdout so it composes with
+other commands — for example `kubectl logs "$(k8scli pick pod)"`.
 
 ## Packaging and local install
 
@@ -232,14 +241,21 @@ k8scli pods-all
 # Show pod or node CPU/memory usage (needs metrics-server in the cluster)
 k8scli top
 k8scli top nodes
+k8scli top -A            # all namespaces
 k8scli top -n kube-system -o json
 
-# Recent events in the namespace
+# Recent events in the namespace (or across all namespaces)
 k8scli events
+k8scli events -A
 
-# Roll out a restart of a deployment
+# Restart a deployment (rollout), a single pod, or many at once
 k8scli restart my-deploy
 k8scli restart my-deploy --dry-run
+k8scli restart pod my-deploy-abc123      # delete the pod; its controller recreates it
+k8scli restart -l app=web                # all deployments matching a label
+k8scli restart --all                     # every deployment in the namespace
+k8scli restart --all -A --dry-run        # preview a cluster-wide restart
+k8scli restart                           # pick one interactively
 
 # Get logs
 k8scli logs my-pod -f
@@ -262,10 +278,18 @@ k8scli scale myapp 0
 
 # Show cluster info
 k8scli cluster
+
+# Interactively pick a resource name (fuzzy with fzf, else a numbered menu)
+k8scli pick pod
+kubectl describe pod "$(k8scli pick pod)"
+k8scli use "$(k8scli pick context)"
 ```
 
 Before scaling, `k8scli` prints the context and namespace it is about to change.
-When the context name contains `prod`, it asks for confirmation unless `--yes` is given.
+When the context name looks like production — a `prod`-prefixed, `prd` or `live`
+word, matched on token boundaries so `reproduction` does not count — it asks for
+confirmation unless `--yes` is given. Set `K8SCLI_PRODUCTION_PATTERNS` to extend
+the match for names the heuristic misses (see Environment variables).
 
 ## Flags
 
@@ -282,9 +306,17 @@ Global flags (available on every command):
 Per command:
 
 - `-o, --output` - `table`, `wide`, `json`, `yaml` or `name` (on `pods`, `pods-all`, `contexts`; `json`/`yaml` on `top`, `events`, `cluster`)
-- `-l, --selector` - Label selector on `pods` / `pods-all` (e.g. `app=web,tier=frontend`)
+- `-l, --selector` - Label selector on `pods` / `pods-all` and `restart` (e.g. `app=web,tier=frontend`)
 - `--sort-by` - Sort `pods` rows by `name`, `age` (oldest first) or `restarts` (most first)
-- `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C
+- `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C; the stream is re-established automatically when the server ends the watch, so it keeps running
+- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`; on `restart` (with `--all`/`-l`) restart cluster-wide
+- `--all` - On `restart`, restart every deployment in the namespace
+
+A bulk `restart` prints how many deployments it will restart and asks for
+confirmation on production-looking contexts; a cluster-wide `restart --all -A`
+asks you to type the context name to confirm. `restart pod <name>` deletes the
+pod so its controller recreates it, and warns (and asks) before deleting a pod
+that has no controller, since that one would not come back.
 
 ### Environment variables
 
@@ -293,6 +325,7 @@ Precedence is flags > environment > defaults:
 - `K8SCLI_NAMESPACE` - default namespace when `-n` is not given
 - `K8SCLI_CONTEXT` - default context when `--context` is not given
 - `K8SCLI_OUTPUT` - default output format when `-o` is not given
+- `K8SCLI_PRODUCTION_PATTERNS` - comma-separated substrings that also mark a context as production (e.g. `corp-critical,blue-ring`), in addition to the built-in `prod`/`prd`/`live` heuristic
 - `NO_COLOR` - any value disables coloured output
 
 ### Exit codes

@@ -7,8 +7,10 @@ linters:
   default: standard
   enable:
     - errorlint
+    - gocritic
     - gosec
     - misspell
+    - nilnil
     - unconvert
   settings:
     errcheck:
