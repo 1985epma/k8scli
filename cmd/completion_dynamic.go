@@ -38,23 +38,17 @@ func (a *App) completeDeployments(_ *cobra.Command, args []string, toComplete st
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	if err := a.prepare(); err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), completionTimeout)
-	defer cancel()
-
-	list, err := a.Client.AppsV1().Deployments(a.Namespace).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	names := make([]string, 0, len(list.Items))
-	for i := range list.Items {
-		if name := list.Items[i].Name; strings.HasPrefix(name, toComplete) {
-			names = append(names, name)
+	return a.completeNames(toComplete, func(ctx context.Context) ([]string, error) {
+		list, err := a.Client.AppsV1().Deployments(a.Namespace).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return nil, err
 		}
-	}
-	return names, cobra.ShellCompDirectiveNoFileComp
+		names := make([]string, 0, len(list.Items))
+		for i := range list.Items {
+			names = append(names, list.Items[i].Name)
+		}
+		return names, nil
+	})
 }
 
 // completePods completes pod names in the target namespace (for `logs`).
@@ -62,21 +56,15 @@ func (a *App) completePods(_ *cobra.Command, args []string, toComplete string) (
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	if err := a.prepare(); err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), completionTimeout)
-	defer cancel()
-
-	list, err := a.Client.CoreV1().Pods(a.Namespace).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	names := make([]string, 0, len(list.Items))
-	for i := range list.Items {
-		if name := list.Items[i].Name; strings.HasPrefix(name, toComplete) {
-			names = append(names, name)
+	return a.completeNames(toComplete, func(ctx context.Context) ([]string, error) {
+		list, err := a.Client.CoreV1().Pods(a.Namespace).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return nil, err
 		}
-	}
-	return names, cobra.ShellCompDirectiveNoFileComp
+		names := make([]string, 0, len(list.Items))
+		for i := range list.Items {
+			names = append(names, list.Items[i].Name)
+		}
+		return names, nil
+	})
 }

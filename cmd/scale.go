@@ -93,11 +93,7 @@ func (a *App) scaleDeployment(cmd *cobra.Command, name string, replicas int32, o
 	ctx, cancel := a.requestContext(cmd)
 	defer cancel()
 
-	contextName := a.ContextName
-	if contextName == "" {
-		contextName = "<none>"
-	}
-	a.info("Context: %s | Namespace: %s\n", contextName, a.Namespace)
+	a.printTarget()
 
 	deployments := a.Client.AppsV1().Deployments(a.Namespace)
 
@@ -117,11 +113,9 @@ func (a *App) scaleDeployment(cmd *cobra.Command, name string, replicas int32, o
 		return nil
 	}
 
-	if !options.yes && looksLikeProduction(a.ContextName) {
-		prompt := fmt.Sprintf("Context %q looks like production. Scale %s from %d to %d replicas? [y/N]: ", a.ContextName, name, current, replicas)
-		if !a.confirm(prompt) {
-			return fmt.Errorf("aborted (use --yes to skip this confirmation)")
-		}
+	action := fmt.Sprintf("Scale %s from %d to %d replicas", name, current, replicas)
+	if err := a.confirmProduction(options.yes, action); err != nil {
+		return err
 	}
 
 	updated := scale.DeepCopy()
@@ -132,10 +126,6 @@ func (a *App) scaleDeployment(cmd *cobra.Command, name string, replicas int32, o
 
 	fmt.Fprintf(a.Out, "Deployment %s scaled to %d replicas\n", name, replicas)
 	return nil
-}
-
-func looksLikeProduction(contextName string) bool {
-	return strings.Contains(strings.ToLower(contextName), "prod")
 }
 
 // confirm asks a yes/no question; anything but "y"/"yes" (including EOF) is a no.

@@ -38,11 +38,7 @@ func (a *App) restartDeployment(cmd *cobra.Command, name string, options scaleOp
 	ctx, cancel := a.requestContext(cmd)
 	defer cancel()
 
-	contextName := a.ContextName
-	if contextName == "" {
-		contextName = "<none>"
-	}
-	a.info("Context: %s | Namespace: %s\n", contextName, a.Namespace)
+	a.printTarget()
 
 	deployments := a.Client.AppsV1().Deployments(a.Namespace)
 
@@ -56,11 +52,8 @@ func (a *App) restartDeployment(cmd *cobra.Command, name string, options scaleOp
 		return nil
 	}
 
-	if !options.yes && looksLikeProduction(a.ContextName) {
-		prompt := fmt.Sprintf("Context %q looks like production. Restart %s? [y/N]: ", a.ContextName, name)
-		if !a.confirm(prompt) {
-			return fmt.Errorf("aborted (use --yes to skip this confirmation)")
-		}
+	if err := a.confirmProduction(options.yes, "Restart "+name); err != nil {
+		return err
 	}
 
 	patch := fmt.Sprintf(

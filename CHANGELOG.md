@@ -22,6 +22,8 @@ from Conventional Commits by GoReleaser.
 - `set` now accepts `0` (scale-to-zero), alongside the existing `2`, `4`, `6`, `8`
 - README section mapping Kubernetes 1.36 features to what the CLI uses vs. what is server-side
 - `version` command (and `--version`), with commit and build date injected at build time
+- `-A/--all-namespaces` on `top` / `top pods` and `events`, with a `NAMESPACE` column
+- `K8SCLI_PRODUCTION_PATTERNS` environment variable: comma-separated substrings that also flag a context as production for scale/restart confirmation
 - `-o/--output table|wide|json|yaml` on `pods`, `pods-all`, `cluster` and `contexts`
 - `pods`: RESTARTS and AGE columns, kubectl-style STATUS (`CrashLoopBackOff`, `Init:0/1`, ...), pagination
 - `logs`: `-c/--container`, `--since`, `--timestamps`; warns when a pod has several containers
@@ -43,6 +45,10 @@ from Conventional Commits by GoReleaser.
 - GitHub Actions pinned by SHA; SAST tools and Semgrep pinned to explicit versions; least-privilege permissions per job
 - Release is gated on CI and SAST, fails early when the Homebrew token is missing, and no longer needs QEMU or the manual binary upload step
 - `golang.org/x/net` and `golang.org/x/text` bumped to versions with security fixes
+- `pods -w/--watch` now re-establishes the stream from the last seen `resourceVersion` when the API server ends the watch (its timeout, or a stale version), so long-running watches no longer stop silently
+- Production detection for `scale`/`restart` matches on word-like tokens instead of a raw substring: `prod-main`, `production` and `eks/prod` still match while `reproduction` no longer does. A glued name such as `myprodcluster` (no separator) is no longer treated as production — set `K8SCLI_PRODUCTION_PATTERNS` to cover it
+- `top` renders memory rounded to the nearest mebibyte, so sub-`Mi` usage shows `1Mi` instead of `0Mi`
+- `events`, and the node/namespace lists behind `cluster`, now page through the API like `pods` does
 
 ### Fixed
 

@@ -4,18 +4,21 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/duration"
+	"k8s.io/apimachinery/pkg/watch"
 
 	"github.com/1985epma/k8scli/internal/output"
 	"github.com/1985epma/k8scli/internal/podstatus"
 )
 
-// podPageSize keeps list requests small on large clusters.
-const podPageSize = 500
+// watchRetryBackoff spaces out watch reconnects so a server that keeps closing
+// the stream does not turn into a busy loop. It is a var so tests can shorten it.
+var watchRetryBackoff = 500 * time.Millisecond
 
 type podsOptions struct {
 	selector string
@@ -120,12 +123,11 @@ func (a *App) runPods(cmd *cobra.Command, namespace string, showNamespace bool, 
 	}
 
 	wide := format == output.Wide
-	table := output.NewTable(a.Out)
-	fmt.Fprintln(table, podHeader(showNamespace, wide))
+	rows := make([]string, 0, len(pods))
 	for i := range pods {
-		fmt.Fprintln(table, a.podRow(&pods[i], showNamespace, wide))
+		rows = append(rows, a.podRow(&pods[i], showNamespace, wide))
 	}
-	return table.Flush()
+	return a.renderTable(podHeader(showNamespace, wide), rows)
 }
 
 func podHeader(showNamespace, wide bool) string {
@@ -181,7 +183,7 @@ func sortPods(pods []corev1.Pod, sortBy string) error {
 // listPods pages through the API so very large namespaces do not time out.
 func (a *App) listPods(ctx context.Context, namespace, selector string) ([]corev1.Pod, error) {
 	var pods []corev1.Pod
-	options := metav1.ListOptions{Limit: podPageSize, LabelSelector: selector}
+	options := metav1.ListOptions{Limit: defaultPageSize, LabelSelector: selector}
 
 	for {
 		list, err := a.Client.CoreV1().Pods(namespace).List(ctx, options)
@@ -197,36 +199,67 @@ func (a *App) listPods(ctx context.Context, namespace, selector string) ([]corev
 }
 
 // watchPods streams pod changes until the context is cancelled (Ctrl-C), one
-// line per event, so it is safe to pipe to grep/awk.
+// line per event, so it is safe to pipe to grep/awk. The API server ends a
+// watch after its own timeout, so the stream is re-established from the last
+// seen resourceVersion to keep long-running watches alive.
 func (a *App) watchPods(cmd *cobra.Command, namespace string, showNamespace bool, options podsOptions) error {
 	ctx := cmd.Context()
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	watcher, err := a.Client.CoreV1().Pods(namespace).Watch(ctx, metav1.ListOptions{LabelSelector: options.selector})
-	if err != nil {
-		return fmt.Errorf("failed to watch pods: %w", err)
-	}
-	defer watcher.Stop()
-
 	// A live stream prints one tab-separated line per event as it arrives;
 	// columns are not aligned across lines because rows come in over time.
 	a.info("Watching pods (Ctrl-C to stop)...\n")
 	fmt.Fprintln(a.Out, "EVENT\t"+podHeader(showNamespace, false))
 
+	var resourceVersion string
 	for {
+		watcher, err := a.Client.CoreV1().Pods(namespace).Watch(ctx, metav1.ListOptions{
+			LabelSelector:   options.selector,
+			ResourceVersion: resourceVersion,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to watch pods: %w", err)
+		}
+
+		resourceVersion = a.streamPodEvents(ctx, watcher.ResultChan(), showNamespace, resourceVersion)
+		watcher.Stop()
+
+		if ctx.Err() != nil {
+			return nil
+		}
+
+		// The server closed the stream; wait a moment, then reconnect so a
+		// flapping server does not spin this loop.
 		select {
 		case <-ctx.Done():
 			return nil
-		case event, ok := <-watcher.ResultChan():
+		case <-time.After(watchRetryBackoff):
+		}
+	}
+}
+
+// streamPodEvents prints pod events until the stream closes or the context is
+// cancelled, returning the resourceVersion to resume from. A watch error (such
+// as an expired resourceVersion) resets it so the next watch starts fresh.
+func (a *App) streamPodEvents(ctx context.Context, events <-chan watch.Event, showNamespace bool, resourceVersion string) string {
+	for {
+		select {
+		case <-ctx.Done():
+			return resourceVersion
+		case event, ok := <-events:
 			if !ok {
-				return nil
+				return resourceVersion
+			}
+			if event.Type == watch.Error {
+				return ""
 			}
 			pod, isPod := event.Object.(*corev1.Pod)
 			if !isPod {
 				continue
 			}
+			resourceVersion = pod.ResourceVersion
 			fmt.Fprintln(a.Out, string(event.Type)+"\t"+a.podRow(pod, showNamespace, false))
 		}
 	}

@@ -17,11 +17,20 @@ import (
 const outDir = "man"
 
 func main() {
-	if err := os.RemoveAll(outDir); err != nil {
+	if err := run(outDir); err != nil {
 		log.Fatal(err)
 	}
-	if err := os.MkdirAll(outDir, 0o750); err != nil {
-		log.Fatal(err)
+}
+
+// run (re)creates dir and writes the man pages for the whole command tree into
+// it. It is separated from main so it can be exercised by a test against a
+// temporary directory instead of the real ./man.
+func run(dir string) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
 	}
 
 	root := cmd.NewRootCmd(cmd.NewApp())
@@ -33,7 +42,5 @@ func main() {
 		Source:  "k8scli",
 		Manual:  "k8scli Manual",
 	}
-	if err := doc.GenManTree(root, header, outDir); err != nil {
-		log.Fatal(err)
-	}
+	return doc.GenManTree(root, header, dir)
 }

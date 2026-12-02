@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -33,75 +34,113 @@ func newClusterCmd(app *App) *cobra.Command {
 			requiresClusterAnnotation: "true",
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			format, err := app.outputFormat()
-			if err != nil {
-				return err
-			}
-			if format == output.Name {
-				return usageError{fmt.Errorf("output format %q is not supported by cluster", format)}
-			}
-
-			ctx, cancel := app.requestContext(cmd)
-			defer cancel()
-
-			serverVersion, err := app.Client.Discovery().ServerVersion()
-			if err != nil {
-				return fmt.Errorf("failed to get cluster info: %w", err)
-			}
-
-			nodes, err := app.Client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
-			if err != nil {
-				return fmt.Errorf("failed to list nodes: %w", err)
-			}
-
-			namespaces, err := app.Client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
-			if err != nil {
-				return fmt.Errorf("failed to list namespaces: %w", err)
-			}
-
-			info := clusterInfo{
-				Context:    app.ContextName,
-				Version:    serverVersion.GitVersion,
-				Platform:   serverVersion.Platform,
-				Nodes:      make([]nodeInfo, 0, len(nodes.Items)),
-				Namespaces: make([]string, 0, len(namespaces.Items)),
-			}
-			for _, node := range nodes.Items {
-				info.Nodes = append(info.Nodes, nodeInfo{Name: node.Name, Ready: nodeReady(node)})
-			}
-			for _, namespace := range namespaces.Items {
-				info.Namespaces = append(info.Namespaces, namespace.Name)
-			}
-
-			if format.Structured() {
-				return output.WriteStructured(app.Out, format, info)
-			}
-
-			out := app.Out
-			fmt.Fprintf(out, "Cluster Info:\n")
-			if info.Context != "" {
-				fmt.Fprintf(out, "  Context:    %s\n", info.Context)
-			}
-			fmt.Fprintf(out, "  Version:    %s\n", info.Version)
-			fmt.Fprintf(out, "  Platform:   %s\n", info.Platform)
-			fmt.Fprintf(out, "  Nodes:      %d\n", len(info.Nodes))
-			fmt.Fprintf(out, "  Namespaces: %d\n", len(info.Namespaces))
-
-			fmt.Fprintf(out, "\nNodes:\n")
-			for _, node := range info.Nodes {
-				fmt.Fprintf(out, "  - %s: %s\n", node.Name, node.Ready)
-			}
-
-			fmt.Fprintf(out, "\nNamespaces:\n")
-			for _, namespace := range info.Namespaces {
-				fmt.Fprintf(out, "  - %s\n", namespace)
-			}
-			return nil
+			return app.runCluster(cmd)
 		},
 	}
 
 	app.addOutputFlag(cmd)
 	return cmd
+}
+
+func (a *App) runCluster(cmd *cobra.Command) error {
+	format, err := a.outputFormat()
+	if err != nil {
+		return err
+	}
+	if err := rejectName(cmd, format); err != nil {
+		return err
+	}
+
+	ctx, cancel := a.requestContext(cmd)
+	defer cancel()
+
+	serverVersion, err := a.Client.Discovery().ServerVersion()
+	if err != nil {
+		return fmt.Errorf("failed to get cluster info: %w", err)
+	}
+
+	nodes, err := a.listNodes(ctx)
+	if err != nil {
+		return err
+	}
+
+	namespaces, err := a.listNamespaces(ctx)
+	if err != nil {
+		return err
+	}
+
+	info := clusterInfo{
+		Context:    a.ContextName,
+		Version:    serverVersion.GitVersion,
+		Platform:   serverVersion.Platform,
+		Nodes:      make([]nodeInfo, 0, len(nodes)),
+		Namespaces: make([]string, 0, len(namespaces)),
+	}
+	for _, node := range nodes {
+		info.Nodes = append(info.Nodes, nodeInfo{Name: node.Name, Ready: nodeReady(node)})
+	}
+	for _, namespace := range namespaces {
+		info.Namespaces = append(info.Namespaces, namespace.Name)
+	}
+
+	if format.Structured() {
+		return output.WriteStructured(a.Out, format, info)
+	}
+
+	out := a.Out
+	fmt.Fprintf(out, "Cluster Info:\n")
+	if info.Context != "" {
+		fmt.Fprintf(out, "  Context:    %s\n", info.Context)
+	}
+	fmt.Fprintf(out, "  Version:    %s\n", info.Version)
+	fmt.Fprintf(out, "  Platform:   %s\n", info.Platform)
+	fmt.Fprintf(out, "  Nodes:      %d\n", len(info.Nodes))
+	fmt.Fprintf(out, "  Namespaces: %d\n", len(info.Namespaces))
+
+	fmt.Fprintf(out, "\nNodes:\n")
+	for _, node := range info.Nodes {
+		fmt.Fprintf(out, "  - %s: %s\n", node.Name, node.Ready)
+	}
+
+	fmt.Fprintf(out, "\nNamespaces:\n")
+	for _, namespace := range info.Namespaces {
+		fmt.Fprintf(out, "  - %s\n", namespace)
+	}
+	return nil
+}
+
+// listNodes pages through the node list so large clusters do not time out.
+func (a *App) listNodes(ctx context.Context) ([]corev1.Node, error) {
+	var nodes []corev1.Node
+	options := metav1.ListOptions{Limit: defaultPageSize}
+	for {
+		list, err := a.Client.CoreV1().Nodes().List(ctx, options)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list nodes: %w", err)
+		}
+		nodes = append(nodes, list.Items...)
+		if list.Continue == "" {
+			return nodes, nil
+		}
+		options.Continue = list.Continue
+	}
+}
+
+// listNamespaces pages through the namespace list for the same reason.
+func (a *App) listNamespaces(ctx context.Context) ([]corev1.Namespace, error) {
+	var namespaces []corev1.Namespace
+	options := metav1.ListOptions{Limit: defaultPageSize}
+	for {
+		list, err := a.Client.CoreV1().Namespaces().List(ctx, options)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list namespaces: %w", err)
+		}
+		namespaces = append(namespaces, list.Items...)
+		if list.Continue == "" {
+			return namespaces, nil
+		}
+		options.Continue = list.Continue
+	}
 }
 
 func nodeReady(node corev1.Node) string {

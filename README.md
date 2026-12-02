@@ -232,10 +232,12 @@ k8scli pods-all
 # Show pod or node CPU/memory usage (needs metrics-server in the cluster)
 k8scli top
 k8scli top nodes
+k8scli top -A            # all namespaces
 k8scli top -n kube-system -o json
 
-# Recent events in the namespace
+# Recent events in the namespace (or across all namespaces)
 k8scli events
+k8scli events -A
 
 # Roll out a restart of a deployment
 k8scli restart my-deploy
@@ -265,7 +267,10 @@ k8scli cluster
 ```
 
 Before scaling, `k8scli` prints the context and namespace it is about to change.
-When the context name contains `prod`, it asks for confirmation unless `--yes` is given.
+When the context name looks like production — a `prod`-prefixed, `prd` or `live`
+word, matched on token boundaries so `reproduction` does not count — it asks for
+confirmation unless `--yes` is given. Set `K8SCLI_PRODUCTION_PATTERNS` to extend
+the match for names the heuristic misses (see Environment variables).
 
 ## Flags
 
@@ -284,7 +289,8 @@ Per command:
 - `-o, --output` - `table`, `wide`, `json`, `yaml` or `name` (on `pods`, `pods-all`, `contexts`; `json`/`yaml` on `top`, `events`, `cluster`)
 - `-l, --selector` - Label selector on `pods` / `pods-all` (e.g. `app=web,tier=frontend`)
 - `--sort-by` - Sort `pods` rows by `name`, `age` (oldest first) or `restarts` (most first)
-- `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C
+- `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C; the stream is re-established automatically when the server ends the watch, so it keeps running
+- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`
 
 ### Environment variables
 
@@ -293,6 +299,7 @@ Precedence is flags > environment > defaults:
 - `K8SCLI_NAMESPACE` - default namespace when `-n` is not given
 - `K8SCLI_CONTEXT` - default context when `--context` is not given
 - `K8SCLI_OUTPUT` - default output format when `-o` is not given
+- `K8SCLI_PRODUCTION_PATTERNS` - comma-separated substrings that also mark a context as production (e.g. `corp-critical,blue-ring`), in addition to the built-in `prod`/`prd`/`live` heuristic
 - `NO_COLOR` - any value disables coloured output
 
 ### Exit codes
