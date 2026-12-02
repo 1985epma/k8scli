@@ -144,7 +144,7 @@ Cluster commands:
 - `logs <pod> [container]` - Read pod logs (`-c`, `--since`, `--timestamps`)
 - `set <deployment> <replicas>` - Quick scale to `0`, `2`, `4`, `6`, or `8` (same flags as `scale`)
 - `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
-- `restart <deployment>` - Roll out a restart, like `kubectl rollout restart` (`--dry-run`, `--yes`)
+- `restart [<deployment> | pod <name>]` - Restart a deployment (rollout), a pod (recreate), many via `-l`/`--all`, or cluster-wide with `-A`; no target opens an interactive picker (`--dry-run`, `--yes`)
 - `cluster` - Show cluster version, nodes, and namespaces
 - `pick <pod|deployment|namespace|context>` - Interactively pick a name (fuzzy with fzf, else a menu) and print it to stdout
 
@@ -248,9 +248,14 @@ k8scli top -n kube-system -o json
 k8scli events
 k8scli events -A
 
-# Roll out a restart of a deployment
+# Restart a deployment (rollout), a single pod, or many at once
 k8scli restart my-deploy
 k8scli restart my-deploy --dry-run
+k8scli restart pod my-deploy-abc123      # delete the pod; its controller recreates it
+k8scli restart -l app=web                # all deployments matching a label
+k8scli restart --all                     # every deployment in the namespace
+k8scli restart --all -A --dry-run        # preview a cluster-wide restart
+k8scli restart                           # pick one interactively
 
 # Get logs
 k8scli logs my-pod -f
@@ -301,10 +306,17 @@ Global flags (available on every command):
 Per command:
 
 - `-o, --output` - `table`, `wide`, `json`, `yaml` or `name` (on `pods`, `pods-all`, `contexts`; `json`/`yaml` on `top`, `events`, `cluster`)
-- `-l, --selector` - Label selector on `pods` / `pods-all` (e.g. `app=web,tier=frontend`)
+- `-l, --selector` - Label selector on `pods` / `pods-all` and `restart` (e.g. `app=web,tier=frontend`)
 - `--sort-by` - Sort `pods` rows by `name`, `age` (oldest first) or `restarts` (most first)
 - `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C; the stream is re-established automatically when the server ends the watch, so it keeps running
-- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`
+- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`; on `restart` (with `--all`/`-l`) restart cluster-wide
+- `--all` - On `restart`, restart every deployment in the namespace
+
+A bulk `restart` prints how many deployments it will restart and asks for
+confirmation on production-looking contexts; a cluster-wide `restart --all -A`
+asks you to type the context name to confirm. `restart pod <name>` deletes the
+pod so its controller recreates it, and warns (and asks) before deleting a pod
+that has no controller, since that one would not come back.
 
 ### Environment variables
 
