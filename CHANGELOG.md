@@ -6,7 +6,7 @@ from Conventional Commits by GoReleaser.
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-02
+## [0.2.0] - 2026-12-02
 
 ### Added
 
