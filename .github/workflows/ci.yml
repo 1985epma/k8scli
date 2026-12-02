@@ -46,8 +46,13 @@ jobs:
       - name: Test
         shell: bash
         run: |
+          # Run the race detector on Linux and macOS. Windows is skipped on
+          # purpose: the detector there needs a C toolchain, and the Go 1.27
+          # Windows runtime has shown an unrelated GC crash ("found pointer to
+          # free object") on teardown, so enabling race there only adds flaky
+          # noise without catching anything the other two miss.
           race=""
-          if [ "$RUNNER_OS" = "Linux" ]; then race="-race"; fi
+          case "$RUNNER_OS" in Linux|macOS) race="-race" ;; esac
           go test $race -covermode=atomic -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out | tail -n 1
 

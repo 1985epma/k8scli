@@ -1,7 +1,9 @@
 # Contributing
 
-Thanks for helping! Before adding a command, read [ADR 0001](docs/adr/0001-project-scope.md)
-to see what fits in k8scli.
+Thanks for helping! By participating you agree to the
+[Code of Conduct](CODE_OF_CONDUCT.md). Before adding a command, read
+[ADR 0001](docs/adr/0001-project-scope.md) to see what fits in k8scli, and the
+later ADRs in [docs/adr](docs/adr) for decisions behind existing features.
 
 ## Layout
 
@@ -16,6 +18,21 @@ docs/adr/                architecture decision records
 
 Commands depend on `kubernetes.Interface`, so tests inject
 `k8s.io/client-go/kubernetes/fake` (see `cmd/helpers_test.go`) and never need a cluster.
+
+### Test seams
+
+A few package-level vars exist only so tests can make non-deterministic or
+environment-dependent behaviour predictable. They are reassigned **only in
+tests**, before the code under test runs, and production code never changes them:
+
+| Var | File | Purpose |
+|-----|------|---------|
+| `now` | `cmd/clock.go` | deterministic ages/timestamps |
+| `watchRetryBackoff` | `cmd/pods.go` | shorten the watch reconnect wait |
+| `lookFzf` | `cmd/pick.go` | force the built-in menu instead of launching `fzf` |
+
+When adding a seam, keep it a plain var with a comment pointing here, and restore
+it in the test (e.g. `t.Cleanup`) so tests stay independent.
 
 ## Development loop
 

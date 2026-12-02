@@ -17,7 +17,9 @@ import (
 )
 
 // watchRetryBackoff spaces out watch reconnects so a server that keeps closing
-// the stream does not turn into a busy loop. It is a var so tests can shorten it.
+// the stream does not turn into a busy loop. Test seam: a package var reassigned
+// only in tests (see CONTRIBUTING.md) to shorten the wait; production never
+// changes it.
 var watchRetryBackoff = 500 * time.Millisecond
 
 type podsOptions struct {

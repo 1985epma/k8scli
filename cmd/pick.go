@@ -19,8 +19,9 @@ import (
 // to the user by completion.
 var pickKinds = []string{"pod", "deployment", "namespace", "context"}
 
-// lookFzf finds fzf on the PATH. It is a var so tests can force the built-in
-// menu instead of launching the real fzf.
+// lookFzf finds fzf on the PATH. Test seam: a package var reassigned only in
+// tests (see CONTRIBUTING.md) to force the built-in menu instead of launching
+// the real fzf; production never changes it.
 var lookFzf = func() (string, bool) {
 	path, err := exec.LookPath("fzf")
 	return path, err == nil
