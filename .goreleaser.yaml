@@ -6,7 +6,8 @@ before:
   hooks:
     - go mod tidy
     - go test ./...
-    - go run ./tools/gen-docs dist/man
+    # Generates man pages into ./man (not ./dist, which goreleaser owns).
+    - go run ./tools/gen-docs
 
 builds:
   - id: k8scli
@@ -146,7 +147,7 @@ nfpms:
       - deb
       - rpm
     contents:
-      - src: ./dist/man/*.1
+      - src: ./man/*.1
         dst: /usr/share/man/man1/
         file_info:
           mode: 0644

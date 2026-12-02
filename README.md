@@ -105,7 +105,7 @@ make install
 # Generate shell completions
 make completions
 
-# Generate man pages into dist/man
+# Generate man pages into ./man
 make man
 
 # Install the binary and zsh completion locally

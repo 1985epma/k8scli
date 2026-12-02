@@ -1,5 +1,6 @@
-// Command gen-docs generates man pages for k8scli from the cobra command tree.
-// Usage: go run ./tools/gen-docs [output-dir]   (default: dist/man)
+// Command gen-docs generates man pages for k8scli from the cobra command tree
+// into the ./man directory. It takes no arguments so the output path is fixed
+// (and goreleaser, which owns ./dist, is never written to by this generator).
 package main
 
 import (
@@ -11,10 +12,13 @@ import (
 	"github.com/1985epma/k8scli/cmd"
 )
 
+// outDir is a fixed, trusted path so the whole command tree's man pages land in
+// one place that both `make man` and the goreleaser before-hook reuse.
+const outDir = "man"
+
 func main() {
-	outDir := "dist/man"
-	if len(os.Args) > 1 {
-		outDir = os.Args[1]
+	if err := os.RemoveAll(outDir); err != nil {
+		log.Fatal(err)
 	}
 	if err := os.MkdirAll(outDir, 0o750); err != nil {
 		log.Fatal(err)
@@ -30,6 +34,6 @@ func main() {
 		Manual:  "k8scli Manual",
 	}
 	if err := doc.GenManTree(root, header, outDir); err != nil {
-		log.Fatalf("generate man pages: %v", err)
+		log.Fatal(err)
 	}
 }

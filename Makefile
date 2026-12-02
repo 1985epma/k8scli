@@ -32,7 +32,7 @@ help:
 	@printf "  make docker             Build the container image from source\n"
 	@printf "  make install            Install the binary into GOPATH/bin\n"
 	@printf "  make completions        Generate shell completion files in dist/completions\n"
-	@printf "  make man                Generate man pages in dist/man\n"
+	@printf "  make man                Generate man pages in ./man\n"
 	@printf "  make install-local      Install binary and shell completion locally\n"
 	@printf "  make package            Build release artifacts with GoReleaser snapshot\n"
 	@printf "  make release-snapshot   Alias for package\n"
@@ -58,7 +58,7 @@ completions: build
 	./$(BIN) completion fish > dist/completions/k8scli.fish
 
 man:
-	$(GO) run ./tools/gen-docs dist/man
+	$(GO) run ./tools/gen-docs
 
 package: release-snapshot
 
@@ -110,4 +110,4 @@ docker:
 		--tag $(BIN):$(VERSION) .
 
 clean:
-	rm -rf $(BIN) dist coverage.out
+	rm -rf $(BIN) dist man coverage.out

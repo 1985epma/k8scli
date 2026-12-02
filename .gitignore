@@ -1,5 +1,6 @@
 dist/
 dist-release-*/
+man/
 k8scli
 k8s-cli
 .tools/
