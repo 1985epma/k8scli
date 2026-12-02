@@ -157,7 +157,18 @@ func TestSetQuickScale(t *testing.T) {
 	}
 
 	err := h.run("set", "web", "5")
-	if err == nil || !strings.Contains(err.Error(), "use: 2, 4, 6, or 8") {
+	if err == nil || !strings.Contains(err.Error(), "use: 0, 2, 4, 6, or 8") {
 		t.Errorf("err = %v; want quick-scale validation error", err)
+	}
+}
+
+func TestSetScaleToZero(t *testing.T) {
+	h := newHarness(t, deployment("default", "web", 3))
+
+	if err := h.run("set", "web", "0"); err != nil {
+		t.Fatalf("set web 0: %v", err)
+	}
+	if got := replicasOf(t, h.client, "default", "web"); got != 0 {
+		t.Errorf("replicas = %d; want 0", got)
 	}
 }

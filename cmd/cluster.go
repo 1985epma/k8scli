@@ -37,6 +37,9 @@ func newClusterCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if format == output.Name {
+				return usageError{fmt.Errorf("output format %q is not supported by cluster", format)}
+			}
 
 			ctx, cancel := app.requestContext(cmd)
 			defer cancel()

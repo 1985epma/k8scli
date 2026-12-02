@@ -13,7 +13,7 @@ LDFLAGS := -s -w \
 	-X $(MODULE)/cmd.commit=$(COMMIT) \
 	-X $(MODULE)/cmd.date=$(DATE)
 
-.PHONY: help build run install install-local completions package release-snapshot clean fmt fmt-check vet lint test cover tidy vulncheck gosec ci docker msi-help
+.PHONY: help build run install install-local completions man package release-snapshot clean fmt fmt-check vet lint test cover tidy vulncheck gosec ci docker msi-help
 
 help:
 	@printf "Targets available:\n"
@@ -32,6 +32,7 @@ help:
 	@printf "  make docker             Build the container image from source\n"
 	@printf "  make install            Install the binary into GOPATH/bin\n"
 	@printf "  make completions        Generate shell completion files in dist/completions\n"
+	@printf "  make man                Generate man pages in dist/man\n"
 	@printf "  make install-local      Install binary and shell completion locally\n"
 	@printf "  make package            Build release artifacts with GoReleaser snapshot\n"
 	@printf "  make release-snapshot   Alias for package\n"
@@ -55,6 +56,9 @@ completions: build
 	./$(BIN) completion bash > dist/completions/k8scli.bash
 	./$(BIN) completion zsh > dist/completions/_k8scli
 	./$(BIN) completion fish > dist/completions/k8scli.fish
+
+man:
+	$(GO) run ./tools/gen-docs dist/man
 
 package: release-snapshot
 

@@ -18,15 +18,16 @@ const (
 	Wide  Format = "wide"
 	JSON  Format = "json"
 	YAML  Format = "yaml"
+	Name  Format = "name"
 )
 
 // ParseFormat validates the value given to --output.
 func ParseFormat(value string) (Format, error) {
 	switch format := Format(value); format {
-	case Table, Wide, JSON, YAML:
+	case Table, Wide, JSON, YAML, Name:
 		return format, nil
 	default:
-		return "", fmt.Errorf("unsupported output format %q (use: table, wide, json, yaml)", value)
+		return "", fmt.Errorf("unsupported output format %q (use: table, wide, json, yaml, name)", value)
 	}
 }
 

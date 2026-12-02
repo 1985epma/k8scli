@@ -18,12 +18,29 @@ const DefaultNamespace = "default"
 // path wins, otherwise $KUBECONFIG (which may list several files) and finally
 // ~/.kube/config.
 type Loader struct {
-	explicitPath string
+	explicitPath    string
+	overrideContext string
 }
 
 // New returns a Loader. An empty path means "use the default loading rules".
 func New(explicitPath string) Loader {
 	return Loader{explicitPath: explicitPath}
+}
+
+// WithContext returns a copy of the Loader that resolves the config, namespace
+// and REST config against the named context instead of the file's current one.
+// An empty name leaves the current context in place.
+func (l Loader) WithContext(name string) Loader {
+	l.overrideContext = name
+	return l
+}
+
+func (l Loader) overrides() *clientcmd.ConfigOverrides {
+	overrides := &clientcmd.ConfigOverrides{}
+	if l.overrideContext != "" {
+		overrides.CurrentContext = l.overrideContext
+	}
+	return overrides
 }
 
 func (l Loader) rules() *clientcmd.ClientConfigLoadingRules {
@@ -35,7 +52,7 @@ func (l Loader) rules() *clientcmd.ClientConfigLoadingRules {
 }
 
 func (l Loader) clientConfig() clientcmd.ClientConfig {
-	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(l.rules(), &clientcmd.ConfigOverrides{})
+	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(l.rules(), l.overrides())
 }
 
 // Load reads the merged kubeconfig.
@@ -56,13 +73,27 @@ func (l Loader) RESTConfig() (*rest.Config, error) {
 	return config, nil
 }
 
-// CurrentContext returns the name of the current context, or "" when unknown.
+// CurrentContext returns the name of the context in effect: the override when
+// one is set, otherwise the file's current context, or "" when unknown.
 func (l Loader) CurrentContext() string {
+	if l.overrideContext != "" {
+		return l.overrideContext
+	}
 	config, err := l.Load()
 	if err != nil {
 		return ""
 	}
 	return config.CurrentContext
+}
+
+// HasContext reports whether the named context exists in the merged config.
+func (l Loader) HasContext(name string) (bool, error) {
+	config, err := l.Load()
+	if err != nil {
+		return false, err
+	}
+	_, ok := config.Contexts[name]
+	return ok, nil
 }
 
 // Namespace returns the namespace configured for the current context,

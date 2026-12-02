@@ -11,8 +11,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// quickReplicas are the values accepted by the `set` shortcut.
-var quickReplicas = map[string]int32{"2": 2, "4": 4, "6": 6, "8": 8}
+// quickReplicas are the values accepted by the `set` shortcut. 0 scales the
+// deployment to zero so it can sit idle (works on Kubernetes 1.36+).
+var quickReplicas = map[string]int32{"0": 0, "2": 2, "4": 4, "6": 6, "8": 8}
 
 type scaleOptions struct {
 	dryRun bool
@@ -28,10 +29,11 @@ func newScaleCmd(app *App) *cobra.Command {
 	var options scaleOptions
 
 	cmd := &cobra.Command{
-		Use:     "scale <deployment> <replicas>",
-		Short:   "Scale a deployment to custom replicas",
-		Example: "  k8scli scale myapp 10\n  k8scli scale myapp 0 --dry-run",
-		Args:    cobra.ExactArgs(2),
+		Use:               "scale <deployment> <replicas>",
+		Short:             "Scale a deployment to custom replicas",
+		Example:           "  k8scli scale myapp 10\n  k8scli scale myapp 0 --dry-run",
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: app.completeDeployments,
 		Annotations: map[string]string{
 			requiresClusterAnnotation: "true",
 		},
@@ -52,17 +54,18 @@ func newSetCmd(app *App) *cobra.Command {
 	var options scaleOptions
 
 	cmd := &cobra.Command{
-		Use:     "set <deployment> <replicas>",
-		Short:   "Quick scale: 2, 4, 6, or 8 pods",
-		Example: "  k8scli set myapp 4",
-		Args:    cobra.ExactArgs(2),
+		Use:               "set <deployment> <replicas>",
+		Short:             "Quick scale: 0, 2, 4, 6, or 8 pods",
+		Example:           "  k8scli set myapp 4\n  k8scli set myapp 0",
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: app.completeDeployments,
 		Annotations: map[string]string{
 			requiresClusterAnnotation: "true",
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			replicas, ok := quickReplicas[args[1]]
 			if !ok {
-				return fmt.Errorf("invalid replicas: %s (use: 2, 4, 6, or 8)", args[1])
+				return fmt.Errorf("invalid replicas: %s (use: 0, 2, 4, 6, or 8)", args[1])
 			}
 			return app.scaleDeployment(cmd, args[0], replicas, options)
 		},
@@ -94,7 +97,7 @@ func (a *App) scaleDeployment(cmd *cobra.Command, name string, replicas int32, o
 	if contextName == "" {
 		contextName = "<none>"
 	}
-	fmt.Fprintf(a.ErrOut, "Context: %s | Namespace: %s\n", contextName, a.Namespace)
+	a.info("Context: %s | Namespace: %s\n", contextName, a.Namespace)
 
 	deployments := a.Client.AppsV1().Deployments(a.Namespace)
 

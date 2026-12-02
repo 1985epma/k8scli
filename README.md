@@ -105,6 +105,9 @@ make install
 # Generate shell completions
 make completions
 
+# Generate man pages into dist/man
+make man
+
 # Install the binary and zsh completion locally
 make install-local
 
@@ -132,11 +135,14 @@ Local commands:
 
 Cluster commands:
 
-- `pods` - List pods in the selected namespace (status, restarts, age; `-o wide|json|yaml`)
-- `pods-all` - List pods across all namespaces
+- `pods` - List pods in the selected namespace (`-l`, `--sort-by`, `-w`; `-o wide|json|yaml|name`)
+- `pods-all` - List pods across all namespaces (`-l`, `-o ...`)
+- `top` / `top nodes` - Show pod or node CPU/memory usage from the Metrics API (`-o json|yaml`)
+- `events` - List recent events in the namespace (`-o json|yaml`)
 - `logs <pod> [container]` - Read pod logs (`-c`, `--since`, `--timestamps`)
-- `set <deployment> <replicas>` - Quick scale to `2`, `4`, `6`, or `8` (same flags as `scale`)
-- `scale <deployment> <replicas>` - Scale to any replica count (`--dry-run`, `--yes`)
+- `set <deployment> <replicas>` - Quick scale to `0`, `2`, `4`, `6`, or `8` (same flags as `scale`)
+- `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
+- `restart <deployment>` - Roll out a restart, like `kubectl rollout restart` (`--dry-run`, `--yes`)
 - `cluster` - Show cluster version, nodes, and namespaces
 
 ## Shell completion
@@ -162,6 +168,11 @@ k8scli completion zsh > ~/.zsh/completion/_k8scli
 ```
 
 If you use the local installer script, it also installs the generated completion file.
+
+Completion is also dynamic: it completes context names (`use`, `--context`),
+deployment names (`scale`, `set`, `restart`) and pod/container names (`logs`) by
+querying the cluster, with a short timeout so an unreachable cluster never hangs
+the shell.
 
 ## Packaging and local install
 
@@ -204,8 +215,31 @@ k8scli pods
 k8scli pods -o wide
 k8scli pods -o json
 
+# Filter by label, sort, and print only names (for xargs)
+k8scli pods -l app=web
+k8scli pods --sort-by restarts
+k8scli pods -o name | xargs -n1 echo
+
+# Watch pods change until Ctrl-C
+k8scli pods -w
+
+# Run against another context without switching the current one
+k8scli pods --context staging
+
 # List pods in all namespaces
 k8scli pods-all
+
+# Show pod or node CPU/memory usage (needs metrics-server in the cluster)
+k8scli top
+k8scli top nodes
+k8scli top -n kube-system -o json
+
+# Recent events in the namespace
+k8scli events
+
+# Roll out a restart of a deployment
+k8scli restart my-deploy
+k8scli restart my-deploy --dry-run
 
 # Get logs
 k8scli logs my-pod -f
@@ -216,12 +250,15 @@ k8scli logs my-pod -c sidecar --since 10m --timestamps
 # Get previous logs and last 50 lines
 k8scli logs my-pod -p -l 50
 
-# Quick scale (2, 4, 6, or 8 pods)
+# Quick scale (0, 2, 4, 6, or 8 pods)
 k8scli set myapp 4
 
 # Scale to custom number, previewing first
 k8scli scale myapp 10 --dry-run
 k8scli scale myapp 10
+
+# Scale to zero so the deployment sits idle (works on Kubernetes 1.36+)
+k8scli scale myapp 0
 
 # Show cluster info
 k8scli cluster
@@ -232,10 +269,40 @@ When the context name contains `prod`, it asks for confirmation unless `--yes` i
 
 ## Flags
 
+Global flags (available on every command):
+
 - `-n, --namespace` - Namespace (default: the current context's namespace, or `default`)
+- `--context` - kubeconfig context to use for this command only, without running `use`
 - `--kubeconfig` - Path to kubeconfig file (default: `$KUBECONFIG` or `~/.kube/config`)
 - `--request-timeout` - Timeout for requests to the cluster (default: `30s`, `0` disables it)
-- `-o, --output` - `table`, `wide`, `json` or `yaml` (on `pods`, `pods-all`, `cluster`, `contexts`)
+- `-q, --quiet` - Suppress informational messages on stderr (banners, "no results" notices)
+- `--verbose` - Print the resolved context, namespace and kubeconfig to stderr
+- `--no-color` - Disable coloured output (also honoured via the `NO_COLOR` env var)
+
+Per command:
+
+- `-o, --output` - `table`, `wide`, `json`, `yaml` or `name` (on `pods`, `pods-all`, `contexts`; `json`/`yaml` on `top`, `events`, `cluster`)
+- `-l, --selector` - Label selector on `pods` / `pods-all` (e.g. `app=web,tier=frontend`)
+- `--sort-by` - Sort `pods` rows by `name`, `age` (oldest first) or `restarts` (most first)
+- `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C
+
+### Environment variables
+
+Precedence is flags > environment > defaults:
+
+- `K8SCLI_NAMESPACE` - default namespace when `-n` is not given
+- `K8SCLI_CONTEXT` - default context when `--context` is not given
+- `K8SCLI_OUTPUT` - default output format when `-o` is not given
+- `NO_COLOR` - any value disables coloured output
+
+### Exit codes
+
+- `0` - success
+- `1` - a runtime error (the cluster, kubeconfig, etc.)
+- `2` - a usage mistake (bad flag, wrong arguments, unknown context)
+
+Coloured STATUS on `pods` is only emitted when stdout is a terminal, so piped
+and redirected output stays plain.
 
 ### Logs flags
 
@@ -250,3 +317,34 @@ When the context name contains `prod`, it asks for confirmation unless `--yes` i
 
 - `--dry-run` - Show what would change without scaling
 - `-y, --yes` - Skip the confirmation asked for production-looking contexts
+
+## Kubernetes 1.36 support
+
+`k8scli` runs against Kubernetes **1.36+** clusters. Almost everything new in 1.36 is
+server-side (scheduling, DRA, admission, kubelet) and a client CLI cannot "enable" it,
+so the table below lists those features only to make clear why they are *not* wired
+into the CLI. The two commands that do make sense for a 1.36 cluster are already here.
+
+> Version note: Kubernetes 1.36 (Apr 2026) details come from the upstream release blog
+> and may shift. Confirm against your own cluster with `kubectl version`,
+> `kubectl api-resources` and `kubectl api-versions`.
+
+### Commands that work on a 1.36 cluster
+
+| Command | Uses | Notes |
+|---|---|---|
+| `k8scli top` | `metrics.k8s.io/v1beta1` | Per-pod CPU/memory (sums containers, like `kubectl top pod`). Needs metrics-server in the cluster. |
+| `k8scli scale <dep> 0` / `set <dep> 0` | `apps/v1` scale subresource | Scales a deployment to zero so it can sit idle. HPA scale-to-zero is alpha in 1.36 behind the `HPAScaleToZero` feature gate; this command just sets replicas, so it works regardless. |
+
+### Kubernetes 1.36 features — not applicable to a client CLI (server/node-side)
+
+| Feature | Stage in 1.36 | Why not in the CLI |
+|---|---|---|
+| User Namespaces | GA | Pod/node runtime behavior |
+| Mutating Admission Policies | GA | API server admission |
+| Fine-grained Kubelet API authorization | GA | Kubelet |
+| SELinux volume labels | GA | Node / CSI |
+| DRA: partitionable devices | Beta | Scheduler + device plugins |
+| Device taints & tolerations | Beta | Scheduler |
+| Workload-aware scheduling & preemption (PodGroup) | Alpha | Scheduler |
+| Sharded list/watch streams | Alpha | Improves API scalability transparently through `client-go` — no CLI change needed |
