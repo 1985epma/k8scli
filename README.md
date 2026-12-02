@@ -144,6 +144,7 @@ Cluster commands:
 - `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
 - `restart <deployment>` - Roll out a restart, like `kubectl rollout restart` (`--dry-run`, `--yes`)
 - `cluster` - Show cluster version, nodes, and namespaces
+- `pick <pod|deployment|namespace|context>` - Interactively pick a name (fuzzy with fzf, else a menu) and print it to stdout
 
 ## Shell completion
 
@@ -170,9 +171,15 @@ k8scli completion zsh > ~/.zsh/completion/_k8scli
 If you use the local installer script, it also installs the generated completion file.
 
 Completion is also dynamic: it completes context names (`use`, `--context`),
-deployment names (`scale`, `set`, `restart`) and pod/container names (`logs`) by
-querying the cluster, with a short timeout so an unreachable cluster never hangs
-the shell.
+namespace names (`-n/--namespace`), deployment names (`scale`, `set`, `restart`)
+and pod/container names (`logs`) by querying the cluster, with a short timeout so
+an unreachable cluster never hangs the shell. Fixed-value flags also complete:
+`-o/--output` and `--sort-by`.
+
+For an interactive pick when you don't remember a name, use `k8scli pick
+<pod|deployment|namespace|context>`: it shows a fuzzy finder (fzf, if installed)
+or a numbered menu, and prints the chosen name to stdout so it composes with
+other commands — for example `kubectl logs "$(k8scli pick pod)"`.
 
 ## Packaging and local install
 
@@ -264,6 +271,11 @@ k8scli scale myapp 0
 
 # Show cluster info
 k8scli cluster
+
+# Interactively pick a resource name (fuzzy with fzf, else a numbered menu)
+k8scli pick pod
+kubectl describe pod "$(k8scli pick pod)"
+k8scli use "$(k8scli pick context)"
 ```
 
 Before scaling, `k8scli` prints the context and namespace it is about to change.

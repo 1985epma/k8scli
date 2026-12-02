@@ -30,6 +30,7 @@ func (o *podsOptions) addFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&o.selector, "selector", "l", "", "label selector to filter on (e.g. app=web,tier=frontend)")
 	cmd.Flags().StringVar(&o.sortBy, "sort-by", "", "sort rows by: name, age (oldest first) or restarts (most first)")
 	cmd.Flags().BoolVarP(&o.watch, "watch", "w", false, "watch for changes instead of listing once")
+	_ = cmd.RegisterFlagCompletionFunc("sort-by", staticValues("name", "age", "restarts"))
 }
 
 func newPodsCmd(app *App) *cobra.Command {

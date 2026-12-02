@@ -100,6 +100,7 @@ func NewRootCmd(app *App) *cobra.Command {
 	rootCmd.PersistentFlags().BoolVar(&app.NoColor, "no-color", false, "disable coloured output (also honoured via the NO_COLOR env var)")
 
 	_ = rootCmd.RegisterFlagCompletionFunc("context", app.completeContexts)
+	_ = rootCmd.RegisterFlagCompletionFunc("namespace", app.completeNamespaces)
 
 	rootCmd.AddCommand(
 		newCompletionCmd(rootCmd),
@@ -114,6 +115,7 @@ func NewRootCmd(app *App) *cobra.Command {
 		newLogsCmd(app),
 		newUseCmd(app),
 		newContextsCmd(app),
+		newPickCmd(app),
 		newVersionCmd(app),
 	)
 
@@ -223,4 +225,7 @@ func (a *App) outputFormat() (output.Format, error) {
 // addOutputFlag registers -o/--output on cmd.
 func (a *App) addOutputFlag(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&a.Output, "output", "o", string(output.Table), "output format: table, wide, json, yaml or name")
+	_ = cmd.RegisterFlagCompletionFunc("output", staticValues(
+		string(output.Table), string(output.Wide), string(output.JSON), string(output.YAML), string(output.Name),
+	))
 }

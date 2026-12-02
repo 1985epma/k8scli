@@ -22,6 +22,8 @@ from Conventional Commits by GoReleaser.
 - `set` now accepts `0` (scale-to-zero), alongside the existing `2`, `4`, `6`, `8`
 - README section mapping Kubernetes 1.36 features to what the CLI uses vs. what is server-side
 - `version` command (and `--version`), with commit and build date injected at build time
+- `pick <pod|deployment|namespace|context>`: interactively select a name (fuzzy via fzf when installed, otherwise a numbered menu) and print it to stdout, so it composes with other commands (`kubectl logs "$(k8scli pick pod)"`)
+- Shell completion for the `-n/--namespace` flag (namespace names from the cluster) and for the fixed-value flags `-o/--output` and `--sort-by`
 - `-A/--all-namespaces` on `top` / `top pods` and `events`, with a `NAMESPACE` column
 - `K8SCLI_PRODUCTION_PATTERNS` environment variable: comma-separated substrings that also flag a context as production for scale/restart confirmation
 - `-o/--output table|wide|json|yaml` on `pods`, `pods-all`, `cluster` and `contexts`
