@@ -119,7 +119,7 @@ make docker
 ```
 
 Cluster commands such as `pods`, `pods-all`, `top`, `events`, `logs`, `set`, `scale`,
-`restart` and `cluster` require a valid kubeconfig and reach the cluster. Local
+`restart`, `can-i` and `cluster` require a valid kubeconfig and reach the cluster. Local
 commands such as `help`, `contexts`, `use` and `version` work directly with the
 kubeconfig file. `pick` is both: `pick context` reads the kubeconfig, while
 `pick pod|deployment|namespace` queries the cluster. See [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -145,6 +145,7 @@ Cluster commands:
 - `set <deployment> <replicas>` - Quick scale to `0`, `2`, `4`, `6`, or `8` (same flags as `scale`)
 - `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
 - `restart [<deployment> | pod <name>]` - Restart a deployment (rollout), a pod (recreate), many via `-l`/`--all`, or cluster-wide with `-A`; no target opens an interactive picker (`--dry-run`, `--yes`)
+- `can-i <verb> <resource> [name]` - Check whether your credentials may perform an action (like `kubectl auth can-i`); prints `yes`/`no`, exits `0`/`1`, or lists all your permissions with `--list` (`-A`, `--subresource`, `-o json|yaml`)
 - `cluster` - Show cluster version, nodes, and namespaces
 - `pick <pod|deployment|namespace|context>` - Interactively pick a name (fuzzy with fzf, else a menu) and print it to stdout
 
@@ -175,8 +176,8 @@ If you use the local installer script, it also installs the generated completion
 Completion is also dynamic: it completes context names (`use`, `--context`),
 namespace names (`-n/--namespace`), deployment names (`scale`, `set`, `restart`)
 and pod/container names (`logs`) by querying the cluster, with a short timeout so
-an unreachable cluster never hangs the shell. Fixed-value flags also complete:
-`-o/--output` and `--sort-by`.
+an unreachable cluster never hangs the shell. Fixed-value arguments and flags
+also complete: `-o/--output`, `--sort-by`, and the verb and resource of `can-i`.
 
 For an interactive pick when you don't remember a name, use `k8scli pick
 <pod|deployment|namespace|context>`: it shows a fuzzy finder (fzf, if installed)
@@ -279,6 +280,14 @@ k8scli scale myapp 0
 # Show cluster info
 k8scli cluster
 
+# Check your own permissions (SelfSubjectAccessReview), like `kubectl auth can-i`
+k8scli can-i get pods                     # prints "yes"/"no", exits 0/1
+k8scli can-i delete pod my-pod            # on a specific resource name
+k8scli can-i get pods --subresource log   # a subresource (logs, exec, scale, ...)
+k8scli can-i create deployments.apps -A   # cluster-wide, with an API group
+k8scli can-i --list                       # every action you may take in the namespace
+if k8scli can-i -q create deployments; then echo "allowed"; fi
+
 # Interactively pick a resource name (fuzzy with fzf, else a numbered menu)
 k8scli pick pod
 kubectl describe pod "$(k8scli pick pod)"
@@ -309,8 +318,9 @@ Per command:
 - `-l, --selector` - Label selector on `pods` / `pods-all` and `restart` (e.g. `app=web,tier=frontend`)
 - `--sort-by` - Sort `pods` rows by `name`, `age` (oldest first) or `restarts` (most first)
 - `-w, --watch` - Stream pod changes on `pods` / `pods-all` until Ctrl-C; the stream is re-established automatically when the server ends the watch, so it keeps running
-- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`; on `restart` (with `--all`/`-l`) restart cluster-wide
+- `-A, --all-namespaces` - List across all namespaces on `top` / `top pods` and `events`; on `restart` (with `--all`/`-l`) restart cluster-wide; on `can-i` check cluster-wide
 - `--all` - On `restart`, restart every deployment in the namespace
+- `--list`, `--subresource` - On `can-i`, list every allowed action (`--list`) or check a subresource such as `log` or `scale` (`--subresource`)
 
 A bulk `restart` prints how many deployments it will restart and asks for
 confirmation on production-looking contexts; a cluster-wide `restart --all -A`
@@ -333,6 +343,9 @@ Precedence is flags > environment > defaults:
 - `0` - success
 - `1` - a runtime error (the cluster, kubeconfig, etc.)
 - `2` - a usage mistake (bad flag, wrong arguments, unknown context)
+
+`can-i` also uses `1` for a denied check (it prints `no` and exits `1`, like
+`kubectl auth can-i`), so `if k8scli can-i -q delete pods; then ...` works.
 
 Coloured STATUS on `pods` is only emitted when stdout is a terminal, so piped
 and redirected output stays plain.
