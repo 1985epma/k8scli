@@ -68,3 +68,32 @@ func (a *App) completePods(_ *cobra.Command, args []string, toComplete string) (
 		return names, nil
 	})
 }
+
+// completeNamespaces completes namespace names for the -n/--namespace flag.
+func (a *App) completeNamespaces(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	return a.completeNames(toComplete, func(ctx context.Context) ([]string, error) {
+		namespaces, err := a.listNamespaces(ctx)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(namespaces))
+		for i := range namespaces {
+			names = append(names, namespaces[i].Name)
+		}
+		return names, nil
+	})
+}
+
+// staticValues returns a flag-completion function offering a fixed set of
+// values, filtered by what the user has typed so far.
+func staticValues(values ...string) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	return func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		matches := make([]string, 0, len(values))
+		for _, value := range values {
+			if strings.HasPrefix(value, toComplete) {
+				matches = append(matches, value)
+			}
+		}
+		return matches, cobra.ShellCompDirectiveNoFileComp
+	}
+}
