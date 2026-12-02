@@ -118,10 +118,12 @@ make package
 make docker
 ```
 
-Cluster commands such as `pods`, `pods-all`, `logs`, `set`, `scale`, and `cluster`
-require a valid kubeconfig. Local commands such as `help`, `contexts`, `use` and `version`
-work directly with the kubeconfig file. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-contribution workflow and [docs/adr](docs/adr) for design decisions.
+Cluster commands such as `pods`, `pods-all`, `top`, `events`, `logs`, `set`, `scale`,
+`restart` and `cluster` require a valid kubeconfig and reach the cluster. Local
+commands such as `help`, `contexts`, `use` and `version` work directly with the
+kubeconfig file. `pick` is both: `pick context` reads the kubeconfig, while
+`pick pod|deployment|namespace` queries the cluster. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the contribution workflow and [docs/adr](docs/adr) for design decisions.
 
 ## Commands
 
@@ -137,8 +139,8 @@ Cluster commands:
 
 - `pods` - List pods in the selected namespace (`-l`, `--sort-by`, `-w`; `-o wide|json|yaml|name`)
 - `pods-all` - List pods across all namespaces (`-l`, `-o ...`)
-- `top` / `top nodes` - Show pod or node CPU/memory usage from the Metrics API (`-o json|yaml`)
-- `events` - List recent events in the namespace (`-o json|yaml`)
+- `top` / `top nodes` - Show pod or node CPU/memory usage from the Metrics API (`-A`, `-o json|yaml`)
+- `events` - List recent events in the namespace or across all namespaces (`-A`, `-o json|yaml`)
 - `logs <pod> [container]` - Read pod logs (`-c`, `--since`, `--timestamps`)
 - `set <deployment> <replicas>` - Quick scale to `0`, `2`, `4`, `6`, or `8` (same flags as `scale`)
 - `scale <deployment> <replicas>` - Scale to any replica count, including `0` (`--dry-run`, `--yes`)
