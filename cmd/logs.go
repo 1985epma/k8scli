@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -29,7 +30,8 @@ func newLogsCmd(app *App) *cobra.Command {
 		Example: "  k8scli logs my-pod -f\n" +
 			"  k8scli logs my-pod -l 50\n" +
 			"  k8scli logs my-pod -c sidecar --since 10m --timestamps",
-		Args: cobra.RangeArgs(1, 2),
+		Args:              cobra.RangeArgs(1, 2),
+		ValidArgsFunction: app.completeLogsArgs,
 		Annotations: map[string]string{
 			requiresClusterAnnotation: "true",
 		},
@@ -119,7 +121,35 @@ func (a *App) selectContainer(pod *corev1.Pod, requested string) (string, error)
 	}
 
 	if len(names) > 1 {
-		fmt.Fprintf(a.ErrOut, "Defaulting to container %q (pod has %d containers: %s; use -c to choose)\n", names[0], len(names), strings.Join(names, ", "))
+		a.info("Defaulting to container %q (pod has %d containers: %s; use -c to choose)\n", names[0], len(names), strings.Join(names, ", "))
 	}
 	return names[0], nil
+}
+
+// completeLogsArgs completes the pod name (first argument) and then the
+// container name within that pod (second argument).
+func (a *App) completeLogsArgs(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	if len(args) == 0 {
+		return a.completePods(cmd, args, toComplete)
+	}
+	if len(args) != 1 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	if err := a.prepare(); err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), completionTimeout)
+	defer cancel()
+
+	pod, err := a.Client.CoreV1().Pods(a.Namespace).Get(ctx, args[0], metav1.GetOptions{})
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	names := make([]string, 0, len(pod.Spec.Containers))
+	for _, container := range pod.Spec.Containers {
+		if strings.HasPrefix(container.Name, toComplete) {
+			names = append(names, container.Name)
+		}
+	}
+	return names, cobra.ShellCompDirectiveNoFileComp
 }

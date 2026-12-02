@@ -22,6 +22,10 @@ linters:
       - path: _test\.go
         linters:
           - gosec
+      # tools/ holds build-time dev generators that take trusted CLI args.
+      - path: tools/
+        linters:
+          - gosec
 
 formatters:
   enable:

@@ -8,6 +8,19 @@ from Conventional Commits by GoReleaser.
 
 ### Added
 
+- `top` command: per-pod CPU/memory usage via the Metrics API (`metrics.k8s.io/v1beta1`), with `-o json|yaml`; works on Kubernetes 1.36+ clusters with metrics-server
+- `top nodes`: node CPU/memory usage from the same Metrics API
+- `events` command: recent events in the namespace, sorted by last-seen (`-o json|yaml`)
+- `restart <deployment>`: rollout restart via the `restartedAt` annotation, like `kubectl rollout restart` (`--dry-run`, `--yes`, production confirmation)
+- `pods` / `pods-all`: `-l/--selector` label filter, `--sort-by name|age|restarts`, and `-w/--watch` streaming
+- `-o name` output on `pods`, `pods-all` and `contexts`; coloured STATUS on `pods` (TTY only, honours `NO_COLOR`/`--no-color`)
+- `--context` to target a context for one command without `use`; `-q/--quiet` and `--verbose` global flags
+- `K8SCLI_NAMESPACE`, `K8SCLI_CONTEXT`, `K8SCLI_OUTPUT` environment defaults (precedence flags > env > default)
+- Dynamic shell completion for context names (`use`, `--context`), deployments (`scale`, `set`, `restart`) and pods/containers (`logs`)
+- Exit code `2` for usage mistakes (bad flag, wrong arguments, unknown context); runtime errors stay `1`
+- Man pages generated with `make man` and shipped in the `.deb`/`.rpm` packages
+- `set` now accepts `0` (scale-to-zero), alongside the existing `2`, `4`, `6`, `8`
+- README section mapping Kubernetes 1.36 features to what the CLI uses vs. what is server-side
 - `version` command (and `--version`), with commit and build date injected at build time
 - `-o/--output table|wide|json|yaml` on `pods`, `pods-all`, `cluster` and `contexts`
 - `pods`: RESTARTS and AGE columns, kubectl-style STATUS (`CrashLoopBackOff`, `Init:0/1`, ...), pagination

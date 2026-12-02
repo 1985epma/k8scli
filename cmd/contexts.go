@@ -30,6 +30,13 @@ func newContextsCmd(app *App) *cobra.Command {
 				return output.WriteStructured(app.Out, format, contexts)
 			}
 
+			if format == output.Name {
+				for _, ctx := range contexts {
+					fmt.Fprintln(app.Out, ctx.Name)
+				}
+				return nil
+			}
+
 			table := output.NewTable(app.Out)
 			fmt.Fprintln(table, "CURRENT\tNAME\tCLUSTER\tAUTHINFO\tNAMESPACE")
 			for _, ctx := range contexts {
@@ -53,7 +60,8 @@ func newUseCmd(app *App) *cobra.Command {
 		Short: "Switch to a context (docker-desktop, eks, minikube, ...)",
 		Example: "  k8scli use docker-desktop\n" +
 			"  k8scli use arn:aws:eks:us-east-1:123456789:cluster/my-cluster",
-		Args: cobra.ExactArgs(1),
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: app.completeContexts,
 		RunE: func(_ *cobra.Command, args []string) error {
 			if err := kubeconfig.New(app.Kubeconfig).UseContext(args[0]); err != nil {
 				return err

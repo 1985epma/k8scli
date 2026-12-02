@@ -111,3 +111,41 @@ func TestRESTConfig(t *testing.T) {
 		t.Errorf("Host = %q", config.Host)
 	}
 }
+
+func TestWithContextOverride(t *testing.T) {
+	path := write(t, sample) // current-context is zeta (namespace team-z)
+
+	loader := New(path).WithContext("alpha") // alpha has no namespace
+	if got := loader.CurrentContext(); got != "alpha" {
+		t.Errorf("CurrentContext() = %q; want alpha", got)
+	}
+	if got := loader.Namespace(); got != DefaultNamespace {
+		t.Errorf("Namespace() = %q; want %q", got, DefaultNamespace)
+	}
+	config, err := loader.RESTConfig()
+	if err != nil {
+		t.Fatalf("RESTConfig: %v", err)
+	}
+	if config.Host != "https://c1.example.com" {
+		t.Errorf("Host = %q", config.Host)
+	}
+
+	// The file's current context is untouched by an override.
+	if got := New(path).CurrentContext(); got != "zeta" {
+		t.Errorf("override leaked to the file: current = %q", got)
+	}
+}
+
+func TestHasContext(t *testing.T) {
+	loader := New(write(t, sample))
+
+	for name, want := range map[string]bool{"zeta": true, "alpha": true, "nope": false} {
+		got, err := loader.HasContext(name)
+		if err != nil {
+			t.Fatalf("HasContext(%q): %v", name, err)
+		}
+		if got != want {
+			t.Errorf("HasContext(%q) = %v; want %v", name, got, want)
+		}
+	}
+}
