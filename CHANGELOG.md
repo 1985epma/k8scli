@@ -6,6 +6,8 @@ from Conventional Commits by GoReleaser.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - `can-i <verb> <resource> [name]`: check whether your credentials may perform an action via `SelfSubjectAccessReview`, like `kubectl auth can-i` — prints `yes`/`no` and exits `0`/`1` (`-q` silences the line but keeps the exit code). Supports a resource name, an API group (`deployments.apps`) and `--subresource` (`log`, `scale`, ...), `-A` for a cluster-wide check, `--list` to print every allowed action (`SelfSubjectRulesReview`), and `-o json|yaml`. Verb and resource complete in the shell
