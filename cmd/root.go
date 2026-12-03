@@ -112,6 +112,7 @@ func NewRootCmd(app *App) *cobra.Command {
 		newScaleCmd(app),
 		newSetCmd(app),
 		newRestartCmd(app),
+		newCanICmd(app),
 		newLogsCmd(app),
 		newUseCmd(app),
 		newContextsCmd(app),
